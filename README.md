@@ -1,65 +1,27 @@
-# Example Voting App
+## Pull-Request CI Check: Vote Image Smoke Test
 
-A simple distributed application running across multiple Docker containers.
+### What This Check Verifies
+The workflow in `.github/workflows/vote-smoke-test.yml` runs on pull requests (`opened`, `synchronize`, `reopened`) against the PR's checked-out commit on `ubuntu-24.04`. It:
+1. Builds `./vote/Dockerfile` using `./vote` as the build context (producing the default `final` Gunicorn production stage).
+2. Starts a detached container publishing container port `80` to host port `8080`.
+3. Polls `GET http://127.0.0.1:8080/` for up to `30` seconds and requires an `HTTP 200` response.
+4. Captures `docker inspect` state and full `docker logs` if the container crashes, times out, or returns a non-`200` code, and removes the container and test image afterward.
 
-## Getting started
+### How to Rerun
+* **In GitHub Actions:** Push a new commit to the PR branch, reopen the PR, or click **Re-run all jobs** on the PR's **Checks** tab.
+* **Locally:**
+  ```bash
+  docker build -f ./vote/Dockerfile -t vote-smoke-local ./vote
+  docker run -d --name vote-smoke-local -p 8080:80 vote-smoke-local
+  curl -i [http://127.0.0.1:8080/](http://127.0.0.1:8080/)
+  docker rm -f vote-smoke-local && docker rmi vote-smoke-local
+  ```
+### Known Limitation
+This smoke test runs the `vote` container in isolation without Redis or PostgreSQL. While `GET /` succeeds (`HTTP 200`) because the Flask route renders `index.html` without querying Redis, submitting a vote (`POST /`) fails in this standalone check because no `redis` service is linked.
 
-Download [Docker Desktop](https://www.docker.com/products/docker-desktop) for Mac or Windows. [Docker Compose](https://docs.docker.com/compose) will be automatically installed. On Linux, make sure you have the latest version of [Compose](https://docs.docker.com/compose/install/).
-
-This solution uses Python, Node.js, .NET, with Redis for messaging and Postgres for storage.
-
-Run in this directory to build and run the app:
-
-```shell
-docker compose up
-```
-
-The `vote` app will be running at [http://localhost:8080](http://localhost:8080), and the `results` will be at [http://localhost:8081](http://localhost:8081).
-
-Alternately, if you want to run it on a [Docker Swarm](https://docs.docker.com/engine/swarm/), first make sure you have a swarm. If you don't, run:
-
-```shell
-docker swarm init
-```
-
-Once you have your swarm, in this directory run:
-
-```shell
-docker stack deploy --compose-file docker-stack.yml vote
-```
-
-## Run the app in Kubernetes
-
-The folder k8s-specifications contains the YAML specifications of the Voting App's services.
-
-Run the following command to create the deployments and services. Note it will create these resources in your current namespace (`default` if you haven't changed it.)
-
-```shell
-kubectl create -f k8s-specifications/
-```
-
-The `vote` web app is then available on port 31000 on each host of the cluster, the `result` web app is available on port 31001.
-
-To remove them, run:
-
-```shell
-kubectl delete -f k8s-specifications/
-```
-
-## Architecture
-
-![Architecture diagram](architecture.excalidraw.png)
-
-* A front-end web app in [Python](/vote) which lets you vote between two options
-* A [Redis](https://hub.docker.com/_/redis/) which collects new votes
-* A [.NET](/worker/) worker which consumes votes and stores them in…
-* A [Postgres](https://hub.docker.com/_/postgres/) database backed by a Docker volume
-* A [Node.js](/result) web app which shows the results of the voting in real time
-
-## Notes
-
-The voting application only accepts one vote per client browser. It does not register additional votes if a vote has already been submitted from a client.
-
-This isn't an example of a properly architected perfectly designed distributed app... it's just a simple
-example of the various types of pieces and languages you might see (queues, persistent data, etc), and how to
-deal with them in Docker at a basic level.
+### Tested Baseline & Tool Versions
+* **Upstream Baseline Commit:** `63e9150ca17af4ed05880d4245e486481f73fcb4`
+* **Runner OS:** `ubuntu-24.04` (GitHub-hosted)
+* **Tested Commit:** `a60a069`
+* **Docker:** `Docker version 28.0.4, build b8034c0`
+* **curl:** `curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10`
